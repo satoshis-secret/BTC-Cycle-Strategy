@@ -2,7 +2,7 @@
    Shell simplificado para a versão de arquivo único (index.html).
    APIs e cotações continuam dependendo de conexão com a internet. */
 "use strict";
-const VERSION = "btc-cycle-v1.0.3";
+const VERSION = "btc-cycle-v1.0.4";
 const SHELL = VERSION + "-shell";
 const FILES = ["./", "./index.html", "./manifest.json",
   "./favicon-32.png", "./apple-touch-icon.png",

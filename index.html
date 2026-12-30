@@ -247,7 +247,7 @@ table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:ta
  <div class="card" id="fxbox" hidden><h2>Câmbio das operações antigas</h2><div class="k" id="fxinfo"></div><div class="k" style="margin:6px 0 10px">Busca o dólar implícito (BTC em R$ ÷ BTC em US$) no fechamento de cada data. É uma aproximação de mercado, não a PTAX usada em declaração de imposto.</div><button id="fxfill">Buscar câmbio das datas</button></div>
  <div class="card"><h2>Backup</h2><div class="row"><button id="exp">Exportar backup</button><button id="csv">Exportar CSV</button><label class="file">Importar backup<input id="imp" type="file" accept=".json,application/json" hidden></label></div>
   <textarea id="dump" hidden readonly style="width:100%;height:140px;margin-top:10px"></textarea>
-  <p class="k" style="margin-top:10px">Acesso sem login. Os dados ficam no armazenamento local deste navegador. O arquivo de backup é criptografado com senha numérica de no mínimo 6 dígitos; ao importar, será necessário informar a mesma senha. Guarde-a: não há recuperação caso seja perdida. O CSV exportado não é criptografado.</p></div>
+  <p class="k" style="margin-top:10px">Acesso sem login. Os dados ficam no armazenamento local deste navegador. O arquivo de backup é criptografado com a sua senha (8 ou mais caracteres com letras, ou 12 ou mais números); ao importar, será necessário informar a mesma senha. Guarde-a: não há recuperação caso seja perdida. O CSV exportado não é criptografado.</p></div>
  <div class="card mut">Esta ferramenta registra e calcula. Ela não compra, não vende e não se conecta à sua corretora. A estratégia mantém DCA em todas as zonas; indicadores são sinais auxiliares, não previsões. A reserva em stablecoins tem riscos de emissor e paridade. Não é recomendação de investimento.</div>
 </section>
 <section id="support-section" style="margin: 24px 0 18px; padding: 22px 16px; border: 1px solid var(--line); border-radius: 18px; text-align: center; color: var(--text); background: var(--card);">
@@ -291,7 +291,7 @@ const CFG={strategyVersion:3,base:200,goal:10000000,reserveGoal:2000,reserveFloo
  d1:20,p1:20,d2:30,p2:25,d3:40,p3:25,d4:50,p4:30,cycle:""};
 let S={ops:[],cfg:{...CFG},mkt:{price:48232,ath:126198,ma:0,rsi:0,brl:0,date:"2026-12-28",ref:true},cur:"usd"};
 let ready=false,store=null,L;
-let balanceUnit="sats";
+let balanceUnit="sats",confirmDel=null,confirmTimer;
 
 function num(s){s=String(s).trim().replace(/[^\d.,-]/g,"");if(!s)return 0;
  const c=s.lastIndexOf(","),d=s.lastIndexOf(".");
@@ -404,7 +404,8 @@ function render(){
  $("hist").replaceChildren(...(L.list.length?[...L.list].reverse().map(o=>{
   const r=el("div",null,"op"),a=el("div"),b=el("div",null,"r");
   a.append(el("div",NAMES[o.type]),el("div",o.date.split("-").reverse().join("/")+(o.price?" · a "+hm(o,o.price):""),"k"));
-  const del=el("button","Excluir");del.onclick=()=>{if(del.textContent==="Excluir"){del.textContent="Confirmar exclusão";return}
+  const del=el("button",confirmDel===o.id?"Confirmar exclusão":"Excluir");del.onclick=()=>{if(confirmDel!==o.id){confirmDel=o.id;clearTimeout(confirmTimer);confirmTimer=setTimeout(()=>{confirmDel=null;render()},8000);return render()}
+   confirmDel=null;clearTimeout(confirmTimer);
    const next=S.ops.filter(x=>x.id!==o.id),e=ledger(next).err;if(e)return say("Não dá para excluir: "+e+". Apague antes a operação que depende desta.");S.ops=next;if(editing===o.id)endEdit();save();render()};
   if((o.type==="buy"||o.type==="swap")&&o.price){const g=(B?m.price*m.brl/(o.price*opRate(o)):m.price/o.price)*100-100;a.append(el("div",(g>=0?"+":"")+g.toFixed(1)+"% desde a compra","k "+sign(g)))}
   const ed=el("button","Editar");ed.style.marginRight="6px";ed.onclick=()=>startEdit(o);
@@ -520,14 +521,16 @@ function sim(){const p=num($("sim").value);if(!(p>0)){$("simout").textContent=""
 const CF=[["base","Aporte-base mensal (US$)"],["goal","Meta em sats"],["reserveGoal","Meta da reserva em stablecoins (US$)"],["reserveFloor","Piso mínimo da reserva (US$)"],["minBtc","Compra mínima de BTC mesmo em mercado valorizado (%)"],["stretchDD","Valorizado: queda máxima do topo (%)"],["stretchMayer","Sinal de topo: Mayer a partir de"],["bearDD","Bear: queda a partir de (%)"],["deepDD","Fundo: queda a partir de (%)"],["overRsi","Sobrevenda: RSI até"],["overMayer","Sobrevenda: Mayer até"],
 ["d1","Etapa 1: queda %"],["p1","Etapa 1: % da reserva"],["d2","Etapa 2: queda %"],["p2","Etapa 2: % da reserva"],["d3","Etapa 3: queda %"],["p3","Etapa 3: % da reserva"],["d4","Etapa 4: queda %"],["p4","Etapa 4: % da reserva"]];
 CF.forEach(([k,t])=>{const l=el("label",t),i=el("input");i.id="c-"+k;i.inputMode="decimal";l.append(i);$("cfgfields").append(l)});
-function fill(){CF.forEach(([k])=>$("c-"+k).value=fmtIn(S.cfg[k]));
- const m=S.mkt;[["price",m.price],["ath",m.ath],["ma",m.ma],["rsi",m.rsi],["brl",m.brl]].forEach(([k,v])=>$("m-"+k).value=v?fmtIn(v):"")}
+let mktTyped=false;
+function fill(){CF.forEach(([k])=>$("c-"+k).value=fmtIn(S.cfg[k]));fillMkt()}
+function fillMkt(){const m=S.mkt;[["price",m.price],["ath",m.ath],["ma",m.ma],["rsi",m.rsi],["brl",m.brl]].forEach(([k,v])=>$("m-"+k).value=v?fmtIn(v):"")}
 
 function save(){if(store)store(JSON.parse(JSON.stringify(S)))}
 function need(){if(!ready){say("Aguarde, os dados ainda estão carregando.");return false}return true}
+$("mkt").addEventListener("input",()=>mktTyped=true);
 $("mkt").onsubmit=e=>{e.preventDefault();if(!need())return;const v=k=>num($("m-"+k).value);
  const price=v("price"),ath=v("ath");if(!(price>0&&ath>0))return say("Informe preço e topo maiores que zero.");
- S.mkt={...S.mkt,price,ath:Math.max(ath,price),ma:v("ma")||S.mkt.ma||0,rsi:v("rsi")||S.mkt.rsi||0,brl:v("brl")||S.mkt.brl||0,date:today(),ref:false};save();fill();render();loadQuote();say("Mercado salvo.")};
+ S.mkt={...S.mkt,price,ath:Math.max(ath,price),ma:v("ma")||0,rsi:v("rsi")||0,brl:v("brl")||S.mkt.brl||0,date:today(),ref:false};mktTyped=false;save();fillMkt();render();loadQuote();say("Mercado salvo.")};
 $("cfgf").onsubmit=e=>{e.preventDefault();if(!need())return;const c={...S.cfg};
  for(const[k,t]of CF){const n=num($("c-"+k).value);if(!(n>=0))return say("Valor inválido em "+t);c[k]=n}
  if(!(c.base>0&&c.goal>0&&c.reserveGoal>=0&&c.reserveFloor>=0&&c.reserveFloor<=c.reserveGoal&&c.minBtc>=10&&c.minBtc<=60))return say("Confira aporte, meta e piso da reserva.");
@@ -582,16 +585,16 @@ async function give(name,text){
  $("dump").hidden=false;$("dump").value=text;$("dump").select();say("Copie o texto abaixo para guardar.")}
 async function backup(){
  if(!need())return;
- const password=prompt("Crie uma senha numérica para proteger este backup (mínimo de 6 dígitos).");
+ const password=prompt("Crie uma senha para este backup: 8 ou mais caracteres com letras ou símbolos, ou pelo menos 12 números.");
  if(password===null)return;
- if(!/^\d{6,}$/.test(password)){say("A senha deve conter apenas números e pelo menos 6 dígitos.");return}
+ if(password.length<8||/^\d{1,11}$/.test(password)){say("Senha fraca: use 8 ou mais caracteres com letras, ou 12 ou mais números.");return}
  const confirmPassword=prompt("Digite novamente a senha do backup para confirmar.");
  if(confirmPassword===null)return;
  if(password!==confirmPassword){say("As senhas não coincidem. Backup não exportado.");return}
  try{
   if(!crypto.subtle)throw new Error("Web Crypto indisponível");
   const enc=new TextEncoder(),salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
-  const material=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveKey"]);
+  const material=await crypto.subtle.importKey("raw",enc.encode(password.normalize("NFC")),"PBKDF2",false,["deriveKey"]);
   const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt"]);
   S.backup=Date.now();
   const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(JSON.stringify(S)));
@@ -610,19 +613,20 @@ $("imp").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f||!
   if(f.size>10*1024*1024)throw 0;
   const envelope=JSON.parse(await f.text());let d;
   if(envelope&&envelope.format==="bitcoin-cycle-strategy-encrypted-backup"&&envelope.version===1){
-   const password=prompt("Digite a senha numérica usada para criptografar este backup.");
+   const password=prompt("Digite a senha usada para criptografar este backup.");
    if(password===null)return;
-   if(!/^\d{6,}$/.test(password)){say("A senha deve conter apenas números e pelo menos 6 dígitos.");return}
    if(!crypto.subtle)throw 0;
    const fromHex=h=>{if(typeof h!=="string"||!/^(?:[0-9a-f]{2})+$/i.test(h))throw 0;return Uint8Array.from(h.match(/../g),x=>parseInt(x,16))};
    const salt=fromHex(envelope.salt),iv=fromHex(envelope.iv),data=fromHex(envelope.data);
    if(salt.length!==16||iv.length!==12||data.length<17||envelope.iterations!==310000)throw 0;
-   const enc=new TextEncoder(),material=await crypto.subtle.importKey("raw",enc.encode(password),"PBKDF2",false,["deriveKey"]);
+   const enc=new TextEncoder(),material=await crypto.subtle.importKey("raw",enc.encode(password.normalize("NFC")),"PBKDF2",false,["deriveKey"]);
    const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:envelope.iterations,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["decrypt"]);
    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv},key,data);
    d=JSON.parse(new TextDecoder().decode(plain));
   }else{say("Este arquivo não é um backup criptografado compatível.");return}
-  const old=S;adopt(d);if(ledger(S.ops).err){S=old;throw 0}save();fill();render();say("Backup importado: "+S.ops.length+" operações.")
+  const old=S;adopt(d);if(ledger(S.ops).err){S=old;throw 0}
+  if(old.ops.length&&!confirm("Substituir as "+old.ops.length+" operações deste aparelho pelas "+S.ops.length+" do backup?")){S=old;return}
+  save();fill();render();say("Backup importado: "+S.ops.length+" operações.")
  }catch(x){say("Não foi possível abrir o backup. Verifique a senha ou a integridade do arquivo.")}};
 
 $("fxfill").onclick=async()=>{if(!need())return;const b=$("fxfill");b.disabled=true;b.textContent="Buscando…";
@@ -636,7 +640,7 @@ $("fxfill").onclick=async()=>{if(!need())return;const b=$("fxfill");b.disabled=t
 /* Validação e migração de dados importados/armazenados. */
 function validOperation(o){
  if(!o||typeof o!=="object"||!NAMES[o.type]||typeof o.date!=="string"||!/^(\d{4})-(\d{2})-(\d{2})$/.test(o.date))return false;
- const dt=new Date(o.date+"T00:00:00Z");if(!Number.isFinite(dt.getTime())||dt.toISOString().slice(0,10)!==o.date||o.date>today())return false;
+ const dt=new Date(o.date+"T00:00:00Z");if(!Number.isFinite(dt.getTime())||dt.toISOString().slice(0,10)!==o.date)return false;
  if(![o.usd,o.fee,o.sats,o.price,o.id].every(Number.isFinite))return false;
  if(o.usd<0||o.usd>1e12||o.fee<0||o.fee>o.usd||o.sats<0||o.sats>2.1e15||o.price<0||o.price>1e12||o.id<0)return false;
  if(o.fx!==undefined&&(!Number.isFinite(o.fx)||o.fx<=0||o.fx>1e6))return false;
@@ -660,6 +664,8 @@ function adopt(d){
 /* Armazenamento local do navegador. Sem credenciais ou segredos. */
 function local(){const K="cofre-sats-v1";
  try{const raw=localStorage.getItem(K);if(raw&&raw.length<=10*1024*1024)adopt(JSON.parse(raw));else if(raw)throw 0}catch(e){try{const bad=localStorage.getItem(K);if(bad){localStorage.setItem(K+"-corrompido",bad);localStorage.removeItem(K)}}catch(x){};say("Dados locais inválidos foram ignorados. Se tiver backup, importe-o na aba Dados.")}
+ /* v1.0.1 separava como "corrompidos" dados válidos com data à frente do relógio: recupera uma única vez */
+ try{const bad=localStorage.getItem(K+"-corrompido");if(bad&&!S.ops.length&&!localStorage.getItem(K+"-recuperado")){const old=S;adopt(JSON.parse(bad));if(S.ops.length&&!ledger(S.ops).err){localStorage.setItem(K,JSON.stringify(S));localStorage.setItem(K+"-recuperado","1");say("Recuperamos "+S.ops.length+" operações que tinham sido separadas. Confira o histórico.")}else S=old}}catch(e){}
  store=d=>{try{localStorage.setItem(K,JSON.stringify(d))}catch(e){say("Não foi possível salvar neste navegador. Exporte um backup.")}};
  ready=true;$("sync").textContent="salvo neste aparelho";fill();render();loadQuote();loadOpFx()}
 
@@ -679,13 +685,14 @@ async function cycleData(){
   (async()=>{try{let c=null;try{c=JSON.parse(localStorage.getItem("cofre-mvrv"))}catch(e){}
     if(!c||Date.now()-c.ts>216e5){const a=await getJSON("https://api.bgeometrics.com/v1/mvrv"),x=a.reduce((p,q)=>q.unixTs>p.unixTs?q:p);c={ts:Date.now(),v:+x.mvrv};try{localStorage.setItem("cofre-mvrv",JSON.stringify(c))}catch(e){}}o.mvrv=c.v}catch(e){}})(),
   (async()=>{const r=await first([["mempool",()=>getJSON("https://mempool.space/api/blocks/tip/height")],["blockstream",()=>getJSON("https://blockstream.info/api/blocks/tip/height")]]);if(r)o.block=r.v})()]);
+ if(!(o.ma&&o.rsi&&o.ath))o.ts-=36e5-3e5;
  slow=o;return o}
 async function liveFile(){
  if(liveBusy)return;liveBusy=true;
  try{const[q,c]=await Promise.all([spot(),cycleData()]),m={...S.mkt,price:q.price,date:today(),ref:false};
   if(q.brl)m.brl=q.brl;m.ath=Math.max(c.ath||m.ath,q.price);
   for(const k of["ma","rsi","mvrv","fng","pi","block"])if(Number.isFinite(c[k])&&c[k]>0)m[k]=c[k];
-  S.mkt=m;save();if(!document.activeElement.closest("#mkt"))fill();render();
+  S.mkt=m;save();if(!mktTyped&&!document.activeElement.closest("#mkt"))fillMkt();render();
   if($("p-date").value===today()&&$("p-src").textContent!=="Cotação digitada por você.")setQuote(m,"Preço agora ("+q.name+").")
  }catch(e){say("Sem preço ao vivo agora. Você pode digitar no formulário da aba Mercado.")}
  liveBusy=false}
@@ -693,8 +700,8 @@ function stream(tries=0){
  let ws;try{ws=new WebSocket("wss://stream.binance.com:9443/ws/btcusdt@ticker")}catch(e){return}
  let last=0;
  ws.onmessage=e=>{tries=0;let p=0;try{const msg=JSON.parse(e.data);p=Number(msg&&msg.c)}catch(x){return}if(!(p>0&&p<1e9)||Date.now()-last<3000||!ready)return;last=Date.now();S.mkt={...S.mkt,price:p,ath:Math.max(S.mkt.ath,p),date:today(),ref:false};$("sync").textContent="ao vivo · Binance";
-  if(!document.activeElement.closest("button,input,select"))render()};
- ws.onclose=()=>{if(tries<5)setTimeout(()=>stream(tries+1),3000*(tries+1))}}
+  render()};
+ ws.onclose=()=>{$("sync").textContent="reconectando preço ao vivo…";setTimeout(()=>stream(tries+1),Math.min(60000,3000*(tries+1)))}}
 function indicators(){const m=S.mkt,mayer=m.ma?m.price/m.ma:0,rows=[];
  const add=(n,v,top,bot)=>rows.push([n,v,top?"sinal de topo":bot?"sinal de fundo":"neutro",top?"up":bot?"down":"mut"]);
  if(mayer)add("Mayer Multiple",mayer.toFixed(2),mayer>=S.cfg.stretchMayer,mayer<=S.cfg.overMayer);
@@ -715,28 +722,31 @@ const patCur=()=>S.cur==="brl"&&S.mkt.brl>0?"brl":"usd";
 const fiat=v=>v.toLocaleString("pt-BR",{style:"currency",currency:patCur().toUpperCase(),maximumFractionDigits:v>=10000?0:2});
 const events=()=>S.ops.filter(o=>o.sats).map(o=>({ts:new Date(o.date+"T00:00:00").getTime(),d:o.type==="sell"?-o.sats:o.sats})).sort((a,b)=>a.ts-b.ts);
 async function history(cur,period){
- const ev=events(),days=period==="all"?Math.max(1,Math.ceil((Date.now()-ev[0].ts)/864e5)+1):DAYS[period];
- const key=cur+period+(period==="all"?days:""),c=patCache[key];if(c&&Date.now()-c.ts<TTL[period])return c.p;
+ const days=period==="all"?Math.max(1,Math.ceil((Date.now()-new Date(L.list[0].date+"T00:00:00").getTime())/864e5)+1):DAYS[period];
+ const key=cur+period+(period==="all"?days:""),c=patCache[key];if(c&&Date.now()-c.ts<(c.p?TTL[period]:6e4))return c.p;
  let p=null;
  try{const d=await getJSON(`https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=${cur}&days=${days}&precision=full`);if(d.prices.length>1)p=d.prices}catch(e){}
  if(!p)try{const sym=cur==="brl"?"BTCBRL":"BTCUSDT",[iv,lim]={"24h":["1h",24],"7d":["4h",42],"30d":["1d",30],"90d":["1d",90]}[period]||["1d",Math.min(days,1000)];
   let all=await binance(`/api/v3/klines?symbol=${sym}&interval=${iv}&limit=${lim}`);
   for(let n=1;period==="all"&&all.length<days&&all.length===n*1000&&n<15;n++){const more=await binance(`/api/v3/klines?symbol=${sym}&interval=1d&limit=1000&endTime=${all[0][0]-1}`);if(!more.length)break;all=more.concat(all)}
   if(all.length>1)p=all.map(k=>[k[0],+k[4]])}catch(e){}
- if(p)patCache[key]={p,ts:Date.now()};return p}
+ patCache[key]={p,ts:Date.now()};return p}
 async function refreshPat(){
- const ev=events();$("pat").hidden=!ev.length||!(L.sats>0);if($("pat").hidden||patBusy)return;
- if(window.claude){$("pat-val").textContent=fiat(L.sats/1e8*S.mkt.price*(patCur()==="brl"?S.mkt.brl:1));$("pat-sub").textContent="O histórico do gráfico aparece na versão online ou em arquivo, que acessa as APIs.";$("pat-per").hidden=$("pat-wrap").hidden=true;return}
+ $("pat").hidden=!L.list.length||!(L.sats>0||L.stable>0);if($("pat").hidden||patBusy)return;
+ if(window.claude){$("pat-val").textContent=fiat((L.sats/1e8*S.mkt.price+L.stable)*(patCur()==="brl"?S.mkt.brl:1));$("pat-sub").textContent="O histórico do gráfico aparece na versão online ou em arquivo, que acessa as APIs.";$("pat-per").hidden=$("pat-wrap").hidden=true;return}
  patBusy=true;const cur=patCur(),period=patPeriod;if(!$("pat-sub").textContent)$("pat-sub").textContent="carregando histórico...";
  const p=await history(cur,period);patBusy=false;
  if(cur!==patCur()||period!==patPeriod)return refreshPat();
  if(!p){$("pat-sub").textContent="histórico indisponível no momento";patChart.clear();return}
- const since=p.filter(([t])=>t>=events()[0].ts),use=since.length>1?since:p;
- const series=use.map(([t,v])=>({t,v:L.sats/1e8*v})),live=L.sats/1e8*S.mkt.price*(cur==="brl"?S.mkt.brl:1),last=series.at(-1),now=Date.now();
+ const start=new Date(L.list[0].date+"T00:00:00").getTime(),since=p.filter(([t])=>t>=start),use=since.length>1?since:p;
+ /* saldo de cada data: BTC pela cotação do dia + stablecoins (em R$, pelo dólar atual) */
+ const fx=cur==="brl"?S.mkt.brl:1,keyAt=t=>{const d=new Date(t);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+ let i=0,held={sats:0,stable:0};
+ const series=use.map(([t,v])=>{const k=keyAt(t);while(i<L.series.length&&L.series[i].date<=k)held=L.series[i++];return{t,v:held.sats/1e8*v+held.stable*fx}}),live=(L.sats/1e8*S.mkt.price+L.stable)*fx,last=series.at(-1),now=Date.now();
  if(!S.mkt.ref){if(now-last.t<9e4)last.v=live;else series.push({t:now,v:live})}
  $("pat-val").textContent=fiat(series.at(-1).v);
  $("pat-sub").textContent=period==="all"?"desde "+new Date(series[0].t).toLocaleDateString("pt-BR"):"";
- const base=cur==="brl"?L.costB:L.cost,b=$("pat-pnl");b.hidden=!(base>0);
+ const base=cur==="brl"?L.netB:L.net,b=$("pat-pnl");b.hidden=!(base>0);
  if(base>0){const pct=(series.at(-1).v-base)/base*100;b.textContent=(pct>=0?"+":"")+pct.toFixed(2).replace(".",",")+"%";b.className="badge "+(pct>=0?"up":"down")}
  patChart.draw(series)}
 function nice(r){const e=10**Math.floor(Math.log10(r)),f=r/e;return(f<1.5?1:f<3?2:f<7?5:10)*e}
@@ -855,7 +865,7 @@ document.querySelectorAll("#avg-per button").forEach(b=>b.onclick=()=>{avgPeriod
 let cvSel="pat";
 function headerAndCharts(){
  $("hprice").textContent=money(S.mkt.price);$("hzone").textContent=ZN[zone()][0];
- const has=cvSel==="g-stb"?(L.stable>0||L.series.some(x=>x.stable>0)):L.sats>0;
+ const has=cvSel==="g-stb"?(L.stable>0||L.series.some(x=>x.stable>0)):cvSel==="pat"?L.sats>0||L.stable>0:L.sats>0;
  ["pat","g-btc","g-stb","avg"].forEach(k=>$("cv-"+k).hidden=k!==cvSel||!has);$("cv-empty").hidden=has;if(cvSel==="avg")refreshAvg()}
 document.querySelectorAll("#cv-seg button").forEach(b=>b.onclick=()=>{cvSel=b.dataset.cv;document.querySelectorAll("#cv-seg button").forEach(x=>x.classList.toggle("on",x===b));render()});
 
