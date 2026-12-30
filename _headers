@@ -1,5 +1,0 @@
-/*
-  Content-Security-Policy: default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' https://fonts.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; script-src 'self' 'unsafe-inline'; connect-src 'self' https://api.binance.com https://data-api.binance.vision wss://stream.binance.com:9443 https://api.coingecko.com https://api.alternative.me https://api.bgeometrics.com https://mempool.space https://blockstream.info https://min-api.cryptocompare.com; frame-src https://www.tradingview.com; upgrade-insecure-requests; frame-ancestors 'none'
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
